@@ -8,17 +8,22 @@ The script never fishes by itself. **You** press the key every time, just from
 your phone or wrist instead of the keyboard.
 
 ```
- WoW splash sound ──► splash_listener.py ──► ntfy.sh ──► 🔔 "Fish on!"   [Reel]
-                                                              │  press Reel
- WoW loots        ◄── reel_server.py ◄────────────────────────┘
-                            │
-                            └──────────► ntfy.sh ──► 🔔 "Caught!"    [Cast]
-                                                              │  press Cast
- WoW casts again  ◄── reel_server.py ◄────────────────────────┘
+ WoW splash sound ──► splash_listener.py ──► ntfy.sh ──► 🔔 "Fish on!"  [Fish]
+                                                              │  press
+ WoW gets the key ◄── reel_server.py ◄────────────────────────┘
 ```
 
-The button tells you which step you're on: **Reel** means a fish is waiting,
-and **Cast** means you've looted and can throw your line again.
+**The only rule: notification → press twice.**
+
+| Notification      | Press 1 | Press 2                               |
+|-------------------|---------|---------------------------------------|
+| 🔔 Fish on!        | loot    | cast                                  |
+| 🔔 Line ran out    | cast    | skipped (the line is already out)     |
+| 🔔 Fish got away   | cast    | skipped                               |
+
+Each press sends your fishing key at most once. While your line is out and
+nothing has bitten, presses are skipped, because interacting with the bobber
+then would just pull the line in for nothing.
 
 ## What you need
 
@@ -132,12 +137,23 @@ register. The ~1-second splash is what stands out.
 1. In WoW, bind fishing to the key in `config.json` → `fishing_key` (default `v`).
 2. Double-click **WoW Fishing** on your desktop.
 3. Click back into WoW, cast, and walk away.
-4. "Fish on!" arrives: press **Reel**. You loot, and a "Caught!" notification
-   arrives.
-5. Press **Cast** to throw your line again. Repeat from step 4.
+4. When any notification arrives, press **Fish** (or your Action button, see
+   below) twice.
+
+You also get a notification when nothing happens:
+- **Line ran out:** WoW: Forever's fishing cast lasts 30 seconds. If no fish
+  bites in that time, the line disappears without a splash.
+- **Fish got away:** a fish bit, but you didn't press within 10 seconds.
+
+Presses less than half a second apart count as one, so a single tap that
+arrives twice doesn't press the key twice.
+
+The "Line ran out" timer starts when your cast comes **from the phone**. If you
+cast with the keyboard, no timer runs, so the first cast of a session doesn't
+get one.
 
 Tapping the notification itself instead of the button works too. It opens a
-page that does the same thing, and after reeling it shows a **Cast** button.
+page that presses the key, with a **Fish again** button for the next press.
 
 The window shows what's happening:
 
@@ -145,11 +161,30 @@ The window shows what's happening:
 [21:04:12] Reel server ready on port 5055, fishing key 'v'
 [21:04:12] Waiting for a splash...
 [21:05:40] Splash detected (level 0.025) -> sending notification
-[21:05:40] Notification sent to your phone (Reel)
-[21:05:43] Reel tapped -> pressed 'v'
-[21:05:43] Notification sent to your phone (Cast)
-[21:05:47] Cast tapped -> pressed 'v'
+[21:05:40] Notification sent to your phone: Fish on!
+[21:05:43] Fish tapped -> pressed 'v' (loot)
+[21:05:45] Fish tapped -> pressed 'v' (cast)
+[21:06:17] Line ran out -> sending notification
+[21:06:17] Notification sent to your phone: Line ran out
+[21:06:20] Fish tapped -> pressed 'v' (cast)
+[21:06:21] Fish skipped (line is out, waiting for a bite)
 ```
+
+### Fastest: press without looking (iPhone Action button / Back Tap)
+
+The ntfy buttons are small. Instead, make one iPhone shortcut that presses the
+key, and put it on a physical button:
+
+1. Find your press link: it's `http://<pc_lan_ip>:<reel_server_port>/fish?token=<reel_server_token>`,
+   with the values from your `config.json`.
+2. **Shortcuts** app → **+** → add **Get contents of URL** → paste the link.
+   Name it **Fish**. Run it once and choose **Always Allow** if asked.
+3. Put it on a button:
+   - **iPhone 15 Pro or newer:** Settings → **Action Button** → Shortcut → **Fish**.
+   - **Any iPhone:** Settings → Accessibility → Touch → **Back Tap** →
+     Double Tap → **Fish**. Tap the back of the phone twice to run it.
+
+Then fishing is: notification sound → press the button twice.
 
 **To stop:** close the window (X) or press **Ctrl+C** in it. After that, no
 more notifications are sent.
@@ -160,10 +195,12 @@ Keep WoW as the active window. The key goes to whichever window is active.
 
 | Setting              | What it does                                                    |
 |----------------------|-----------------------------------------------------------------|
-| `fishing_key`        | Key pressed for both Reel and Cast (one fishing key, for example from a fishing addon) |
+| `fishing_key`        | Key pressed on every tap. Use a key that both casts and loots, for example from a fishing addon |
 | `audio_threshold`    | How loud a sound must be, averaged over half a second, to count as a splash (see step 9) |
 | `cooldown_seconds`   | Ignore further sounds for this long after a splash (stops duplicate notifications) |
 | `pause_after_tap_seconds` | Stop listening for this long after a tap, so the loot sound doesn't count as a splash |
+| `line_timeout_seconds` | Send "Line ran out" if no splash comes this long after a cast (WoW: Forever's cast lasts 30 s) |
+| `bite_window_seconds` | Send "Fish got away" if you haven't pressed this long after a splash |
 | `pc_lan_ip`          | Your PC's address on the home network                           |
 | `reel_server_port`   | Port the reel server listens on                                 |
 | `ntfy_topic`         | Your private notification channel. Keep it secret.              |
@@ -200,7 +237,7 @@ To start over with a new topic and token: `python setup_config.py --force`
 **Too many notifications (music or other sounds trigger it)**
 - Raise `audio_threshold`, or turn down the other WoW sound sliders.
 
-**The Reel/Cast button doesn't show up**
+**The Fish button doesn't show up**
 - Tap the notification itself instead. It opens a page that does the same
   thing.
 
@@ -216,7 +253,7 @@ To start over with a new topic and token: `python setup_config.py --force`
 | File                  | Purpose                                                  |
 |-----------------------|----------------------------------------------------------|
 | `fish.py`             | Runs everything in one window (what the shortcut starts) |
-| `notifications.py`    | Sends the "Fish on!" (Reel) and "Caught!" (Cast) notifications |
+| `notifications.py`    | Sends the "Fish on!" notification                        |
 | `setup_config.py`     | Creates your private `config.json`                       |
 | `create_shortcut.py`  | Puts the **WoW Fishing** shortcut on your desktop        |
 | `reel_server.py`      | Receives your tap and presses the fishing key            |

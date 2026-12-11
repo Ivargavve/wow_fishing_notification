@@ -20,7 +20,7 @@ if _system32.lower() not in [p.lower() for p in os.environ.get("PATH", "").split
 import numpy as np
 import soundcard as sc
 
-from notifications import send_reel_notification
+from notifications import send_fish_notification
 from settings import load_config, log
 
 # A few dropped milliseconds don't matter for a splash that lasts about a second, and the warning floods the window.
@@ -60,7 +60,7 @@ def calibrate(mic):
         print(f"\rlevel: {level:.4f}  highest so far: {peak:.4f}  {bar:<60}", end="", flush=True)
 
 
-def listen(mic, config, is_paused=lambda: False):
+def listen(mic, config, is_paused=lambda: False, on_splash=lambda: None):
     threshold = config["audio_threshold"]
     cooldown = config["cooldown_seconds"]
     last_trigger = 0.0
@@ -71,7 +71,8 @@ def listen(mic, config, is_paused=lambda: False):
         if level >= threshold and now - last_trigger >= cooldown and not is_paused():
             last_trigger = now
             log(f"Splash detected (level {level:.3f}) -> sending notification")
-            send_reel_notification(config)
+            on_splash()
+            send_fish_notification(config)
 
 
 def main():
@@ -83,7 +84,7 @@ def main():
     config = load_config()
 
     if args.test_notification:
-        send_reel_notification(config)
+        send_fish_notification(config)
         return
 
     mic = get_loopback_mic()

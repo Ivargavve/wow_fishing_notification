@@ -22,12 +22,14 @@ def main():
     server = reel_server.create_server()
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    # Looting is louder than the splash itself, so stop listening briefly after each tap.
+    # Looting is louder than the splash itself, so stop listening briefly after a loot.
+    # Not after a cast: casting is quiet, and a fast bite right after it must still be heard.
     pause = config.get("pause_after_tap_seconds", 3.0)
     splash_listener.listen(
         splash_listener.get_loopback_mic(),
         config,
-        is_paused=lambda: reel_server.seconds_since_last_press() < pause,
+        is_paused=lambda: reel_server.seconds_since_last_loot() < pause,
+        on_splash=reel_server.on_splash,
     )
 
 
