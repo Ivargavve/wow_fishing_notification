@@ -8,8 +8,9 @@
 
   "fishing_key": "v",
 
-  "audio_threshold": 0.35,
+  "audio_threshold": 0.016,
   "cooldown_seconds": 4.0,
+  "pause_after_tap_seconds": 3.0,
 
   "notification_title": "Fish on!",
   "notification_body": "Tap to reel it in"

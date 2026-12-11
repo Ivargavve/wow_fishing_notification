@@ -1,5 +1,6 @@
 import json
 import sys
+import time
 from pathlib import Path
 
 CONFIG_PATH = Path(__file__).parent / "config.json"
@@ -13,5 +14,9 @@ def load_config():
         return json.load(f)
 
 
-def reel_url(config):
-    return f"http://{config['pc_lan_ip']}:{config['reel_server_port']}/reel"
+def server_url(config):
+    return f"http://{config['pc_lan_ip']}:{config['reel_server_port']}"
+
+
+def log(message):
+    print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)

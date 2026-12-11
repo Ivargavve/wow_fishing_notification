@@ -8,6 +8,8 @@
 import argparse
 import os
 import time
+import warnings
+from collections import deque
 
 # soundcard needs ole32.dll from System32 on PATH, and some shells/launchers leave it out,
 # which breaks the import with a cryptic "find_library() did not manage to locate" error.
@@ -16,13 +18,19 @@ if _system32.lower() not in [p.lower() for p in os.environ.get("PATH", "").split
     os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + _system32
 
 import numpy as np
-import requests
 import soundcard as sc
 
-from settings import load_config, reel_url
+from notifications import send_reel_notification
+from settings import load_config, log
+
+# A few dropped milliseconds don't matter for a splash that lasts about a second, and the warning floods the window.
+warnings.filterwarnings("ignore", category=sc.SoundcardRuntimeWarning)
 
 SAMPLE_RATE = 48000
-CHUNK_FRAMES = 1024  # ~21 ms: short enough to catch the splash onset quickly
+CHUNK_FRAMES = 1024  # ~21 ms per chunk
+# Averaging over ~0.5 s: the splash is a ~1 s "shhh", while cast and click sounds
+# are too short to fill the window, even when their peaks are louder.
+WINDOW_CHUNKS = 24
 
 
 def get_loopback_mic():
@@ -35,55 +43,35 @@ def loudness(chunk):
     return float(np.sqrt(np.mean(np.square(mono))))
 
 
-def send_notification(config):
-    url = reel_url(config)
-    token = config["reel_server_token"]
-    headers = {
-        "Title": config["notification_title"],
-        "Click": f"{url}?token={token}",
-        # ntfy only documents action buttons on Android/web; on iPhone/Watch the Click above is what works.
-        "Actions": f"http, Reel!, {url}, method=POST, headers.Authorization=Bearer {token}, clear=true",
-        "Priority": "high",
-        "Tags": "fish",
-    }
-    try:
-        resp = requests.post(
-            f"{config['ntfy_server']}/{config['ntfy_topic']}",
-            data=config["notification_body"].encode("utf-8"),
-            headers=headers,
-            timeout=5,
-        )
-        print(f"[splash_listener] Notification sent (status {resp.status_code})")
-    except requests.RequestException as e:
-        print(f"[splash_listener] Failed to send notification: {e}")
+def averaged_levels(mic):
+    recent = deque(maxlen=WINDOW_CHUNKS)
+    with mic.recorder(samplerate=SAMPLE_RATE) as rec:
+        while True:
+            recent.append(loudness(rec.record(numframes=CHUNK_FRAMES)))
+            yield sum(recent) / len(recent)
 
 
 def calibrate(mic):
-    print("[splash_listener] Calibration: go fish and note the level when the bobber splashes.")
-    print("[splash_listener] Ctrl+C to stop.\n")
-    with mic.recorder(samplerate=SAMPLE_RATE) as rec:
-        while True:
-            level = loudness(rec.record(numframes=CHUNK_FRAMES))
-            bar = "#" * min(int(level * 100), 80)
-            print(f"\rlevel: {level:.4f}  {bar:<80}", end="", flush=True)
+    log("Calibration: cast, don't loot, and note the level when the bobber splashes. Ctrl+C to stop.\n")
+    peak = 0.0
+    for level in averaged_levels(mic):
+        peak = max(peak, level)
+        bar = "#" * min(int(level * 1000), 60)
+        print(f"\rlevel: {level:.4f}  highest so far: {peak:.4f}  {bar:<60}", end="", flush=True)
 
 
-def listen(mic, config):
+def listen(mic, config, is_paused=lambda: False):
     threshold = config["audio_threshold"]
     cooldown = config["cooldown_seconds"]
     last_trigger = 0.0
-    print(f"[splash_listener] Listening. threshold={threshold}, cooldown={cooldown}s")
-    print("[splash_listener] Ctrl+C to stop.\n")
-    with mic.recorder(samplerate=SAMPLE_RATE) as rec:
-        while True:
-            level = loudness(rec.record(numframes=CHUNK_FRAMES))
-            now = time.monotonic()
-            if level >= threshold and now - last_trigger >= cooldown:
-                last_trigger = now
-                print(f"\n[splash_listener] Splash! level={level:.4f}")
-                send_notification(config)
-            else:
-                print(f"\rlevel: {level:.4f}", end="", flush=True)
+    log(f"Listening to: {mic.name} (threshold {threshold})")
+    log("Waiting for a splash...")
+    for level in averaged_levels(mic):
+        now = time.monotonic()
+        if level >= threshold and now - last_trigger >= cooldown and not is_paused():
+            last_trigger = now
+            log(f"Splash detected (level {level:.3f}) -> sending notification")
+            send_reel_notification(config)
 
 
 def main():
@@ -95,11 +83,10 @@ def main():
     config = load_config()
 
     if args.test_notification:
-        send_notification(config)
+        send_reel_notification(config)
         return
 
     mic = get_loopback_mic()
-    print(f"[splash_listener] Listening to: {mic.name}")
     if args.calibrate:
         calibrate(mic)
     else:
@@ -110,4 +97,5 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n[splash_listener] Stopped.")
+        print()
+        log("Stopped.")
