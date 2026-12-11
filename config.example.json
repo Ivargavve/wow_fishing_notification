@@ -1,0 +1,16 @@
+{
+  "ntfy_server": "https://ntfy.sh",
+  "ntfy_topic": "created-by-setup_config.py",
+
+  "pc_lan_ip": "192.168.1.100",
+  "reel_server_port": 5055,
+  "reel_server_token": "created-by-setup_config.py",
+
+  "fishing_key": "v",
+
+  "audio_threshold": 0.35,
+  "cooldown_seconds": 4.0,
+
+  "notification_title": "Fish on!",
+  "notification_body": "Tap to reel it in"
+}
